@@ -208,6 +208,20 @@ public sealed class RabbitMQConnectionLifecycleManager : IRabbitMQConnectionLife
         }
     }
 
+    /// <summary>Channel options for a consumer channel, or null when the default channel is used (dispatch concurrency 1).</summary>
+    internal static CreateChannelOptions? BuildConsumerChannelOptions(int dispatchConcurrency)
+    {
+        if (dispatchConcurrency <= 1)
+        {
+            return null;
+        }
+
+        return new CreateChannelOptions(
+            publisherConfirmationsEnabled: false,
+            publisherConfirmationTrackingEnabled: false,
+            consumerDispatchConcurrency: (ushort)dispatchConcurrency);
+    }
+
     public async Task StartConsumingAsync(
         string queueName,
         Func<string, Dictionary<string, object?>, Task<MessageConsumeResult>> messageHandler,
@@ -239,14 +253,9 @@ public sealed class RabbitMQConnectionLifecycleManager : IRabbitMQConnectionLife
         }
 
         // Default (1) creates the channel exactly as before. Above 1, handlers on this channel run concurrently.
-        int dispatchConcurrency = _configuration.Site.ConsumerDispatchConcurrency;
-        IChannel channel = dispatchConcurrency > 1
-            ? await _connection!.CreateChannelAsync(
-                new CreateChannelOptions(
-                    publisherConfirmationsEnabled: false,
-                    publisherConfirmationTrackingEnabled: false,
-                    consumerDispatchConcurrency: (ushort)dispatchConcurrency),
-                cancellationToken)
+        CreateChannelOptions? channelOptions = BuildConsumerChannelOptions(_configuration.Site.ConsumerDispatchConcurrency);
+        IChannel channel = channelOptions != null
+            ? await _connection!.CreateChannelAsync(channelOptions, cancellationToken)
             : await _connection!.CreateChannelAsync(cancellationToken: cancellationToken);
 
         await channel.BasicQosAsync(

@@ -48,8 +48,8 @@ public static class ServiceCollectionExtensions
                 SiteName = siteName,
                 MaxConcurrentHandlers = GetEnvInt("RABBITMQ_MAX_CONCURRENT_HANDLERS", 10),
                 ProcessBroadcastMessages = GetEnvBool("RABBITMQ_PROCESS_BROADCAST", true),
-                ScopePerMessage = GetEnvBool("RABBITMQ_SCOPE_PER_MESSAGE", false),
-                ConsumerDispatchConcurrency = GetEnvInt("RABBITMQ_CONSUMER_DISPATCH_CONCURRENCY", 1)
+                ScopePerMessage = GetEnvBoolStrict("RABBITMQ_SCOPE_PER_MESSAGE", false),
+                ConsumerDispatchConcurrency = GetEnvIntStrict("RABBITMQ_CONSUMER_DISPATCH_CONCURRENCY", 1)
             };
 
             QueueSettings queues = new()
@@ -109,6 +109,21 @@ public static class ServiceCollectionExtensions
         {
             string? v = Environment.GetEnvironmentVariable(key);
             return bool.TryParse(v, out bool b) ? b : fallback;
+        }
+
+        // Strict variants for the dispatch settings: a set but unparseable value fails startup instead of silently taking the default.
+        private static int GetEnvIntStrict(string key, int fallback)
+        {
+            string? v = Environment.GetEnvironmentVariable(key);
+            if (string.IsNullOrWhiteSpace(v)) return fallback;
+            return int.TryParse(v, out int i) ? i : throw new InvalidOperationException($"{key} must be an integer, got '{v}'.");
+        }
+
+        private static bool GetEnvBoolStrict(string key, bool fallback)
+        {
+            string? v = Environment.GetEnvironmentVariable(key);
+            if (string.IsNullOrWhiteSpace(v)) return fallback;
+            return bool.TryParse(v, out bool b) ? b : throw new InvalidOperationException($"{key} must be true or false, got '{v}'.");
         }
     }
 

@@ -5,6 +5,7 @@ using HartsyRabbit.Infrastructure;
 using HartsyRabbit.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using RabbitMQ.Client;
 using Xunit;
 
 namespace HartsyRabbit.Tests;
@@ -91,5 +92,76 @@ public sealed class DispatchScopeTests
         Assert.NotEqual(entries[0].ScopeId, entries[1].ScopeId);
         Assert.NotEqual(entries[0].HandlerInstance, entries[1].HandlerInstance);
         Assert.True(entries[0].Marker.Disposed, "The first message's scope must be disposed once that message is done.");
+    }
+
+    [Fact]
+    public void ConcurrencyAboveOne_WithScopeOff_FailsValidation()
+    {
+        SiteSettings site = new() { SiteName = CrossSiteQueueTopology.HARTSY, ConsumerDispatchConcurrency = 4, ScopePerMessage = false };
+
+        Assert.Throws<InvalidOperationException>(() => site.Validate());
+    }
+
+    [Fact]
+    public void ConcurrencyAboveOne_WithScopeOn_PassesValidation()
+    {
+        SiteSettings site = new() { SiteName = CrossSiteQueueTopology.HARTSY, ConsumerDispatchConcurrency = 4, ScopePerMessage = true };
+
+        site.Validate();
+    }
+
+    [Fact]
+    public void RegisterHandler_WithConcurrencyAboveOne_Throws_EvenWithScopeOn()
+    {
+        ServiceProvider root = new ServiceCollection().BuildServiceProvider();
+        MessageBusConfiguration config = new()
+        {
+            Site = new SiteSettings { SiteName = CrossSiteQueueTopology.HARTSY, SkipQueueSetup = true, ScopePerMessage = true, ConsumerDispatchConcurrency = 4 }
+        };
+        TypeSafeMessageBus bus = new(
+            Options.Create(config),
+            new SilentLogger(),
+            new CapturingConnectionManager(),
+            new NoOpQueueSetup(),
+            new NoOpPublisher(),
+            new MessageHandlerRegistrationService(root, root.GetServices<MessageHandlerRegistration>()));
+
+        Assert.Throws<InvalidOperationException>(() => bus.RegisterHandler(new ScopeProbeHandler(new ProbeLog(), new ScopeMarker())));
+    }
+
+    [Fact]
+    public void RegisterHandler_AtDefaultConcurrency_Succeeds()
+    {
+        ServiceProvider root = new ServiceCollection().BuildServiceProvider();
+        MessageBusConfiguration config = new()
+        {
+            Site = new SiteSettings { SiteName = CrossSiteQueueTopology.HARTSY, SkipQueueSetup = true }
+        };
+        TypeSafeMessageBus bus = new(
+            Options.Create(config),
+            new SilentLogger(),
+            new CapturingConnectionManager(),
+            new NoOpQueueSetup(),
+            new NoOpPublisher(),
+            new MessageHandlerRegistrationService(root, root.GetServices<MessageHandlerRegistration>()));
+
+        bus.RegisterHandler(new ScopeProbeHandler(new ProbeLog(), new ScopeMarker()));
+    }
+
+    [Fact]
+    public void ConsumerChannelOptions_AtDefaultConcurrency_AreNull_SoTheDefaultChannelIsUsed()
+    {
+        Assert.Null(RabbitMQConnectionLifecycleManager.BuildConsumerChannelOptions(1));
+    }
+
+    [Fact]
+    public void ConsumerChannelOptions_AboveOne_SetDispatchConcurrency_AndDisableConfirms()
+    {
+        CreateChannelOptions? options = RabbitMQConnectionLifecycleManager.BuildConsumerChannelOptions(4);
+
+        Assert.NotNull(options);
+        Assert.Equal((ushort)4, options!.ConsumerDispatchConcurrency);
+        Assert.False(options.PublisherConfirmationsEnabled);
+        Assert.False(options.PublisherConfirmationTrackingEnabled);
     }
 }

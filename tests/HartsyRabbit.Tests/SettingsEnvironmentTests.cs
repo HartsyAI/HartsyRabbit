@@ -70,4 +70,31 @@ public sealed class SettingsEnvironmentTests
             Assert.Throws<InvalidOperationException>(() => BuildFromEnvironment());
         });
     }
+
+    [Fact]
+    public void Concurrency_Above_One_Without_Scope_Fails_Startup()
+    {
+        WithEnvironment(null, "4", () =>
+        {
+            Assert.Throws<InvalidOperationException>(() => BuildFromEnvironment());
+        });
+    }
+
+    [Fact]
+    public void Unparseable_Scope_Value_Fails_Startup()
+    {
+        WithEnvironment("yes", null, () =>
+        {
+            Assert.Throws<InvalidOperationException>(() => BuildFromEnvironment());
+        });
+    }
+
+    [Fact]
+    public void Unparseable_Concurrency_Value_Fails_Startup()
+    {
+        WithEnvironment(null, "many", () =>
+        {
+            Assert.Throws<InvalidOperationException>(() => BuildFromEnvironment());
+        });
+    }
 }

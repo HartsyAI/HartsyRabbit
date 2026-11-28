@@ -86,8 +86,10 @@ public class SiteSettings
     public bool ProcessBroadcastMessages { get; set; } = true;
 
     /// <summary>
-    /// If true, every message is dispatched in a fresh DI scope that is disposed after the message.
-    /// If false (default), all messages of a handler type share one scope for the life of the process.
+    /// If true, every DI-registered handler (AddMessageHandler) is resolved in a fresh DI scope that is
+    /// disposed after the message. If false (default), all messages of a handler type share one scope for
+    /// the life of the process. Directly registered handlers (RegisterHandler) are long-lived instances and
+    /// are not affected by this setting.
     /// Env: RABBITMQ_SCOPE_PER_MESSAGE.
     /// </summary>
     public bool ScopePerMessage { get; set; } = false;
@@ -95,6 +97,9 @@ public class SiteSettings
     /// <summary>
     /// Consumer dispatch concurrency set on each consumer channel. 1 (default) is the RabbitMQ.Client
     /// default: one message at a time per channel. Above 1, handlers run concurrently and ordering is lost.
+    /// Requires ScopePerMessage = true (enforced by Validate). The effective in-flight count is also capped
+    /// by MaxConcurrentHandlers, which sets the prefetch count. Refused when any handler is registered with
+    /// RegisterHandler, because those instances are not audited for concurrent dispatch.
     /// Env: RABBITMQ_CONSUMER_DISPATCH_CONCURRENCY.
     /// </summary>
     public int ConsumerDispatchConcurrency { get; set; } = 1;
@@ -117,6 +122,12 @@ public class SiteSettings
         if (ConsumerDispatchConcurrency < 1 || ConsumerDispatchConcurrency > 1000)
         {
             throw new InvalidOperationException($"ConsumerDispatchConcurrency must be between 1 and 1000, got {ConsumerDispatchConcurrency}.");
+        }
+
+        // Without per-message scopes, concurrent messages share one handler instance and its scoped services.
+        if (ConsumerDispatchConcurrency > 1 && !ScopePerMessage)
+        {
+            throw new InvalidOperationException("ConsumerDispatchConcurrency above 1 requires ScopePerMessage (RABBITMQ_SCOPE_PER_MESSAGE=true). Otherwise concurrent messages share one handler scope.");
         }
     }
 }

@@ -90,6 +90,11 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
     public void RegisterHandler<TMessage>(ITypeSafeMessageHandler<TMessage> handler) where TMessage : class
     {
         if (handler == null) throw new ArgumentNullException(nameof(handler));
+        // Direct handlers are one long-lived instance regardless of ScopePerMessage, and none are audited for concurrent dispatch.
+        if (_configuration.Site.ConsumerDispatchConcurrency > 1)
+        {
+            throw new InvalidOperationException("Directly registered handlers (RegisterHandler) are not audited for concurrent dispatch. Keep ConsumerDispatchConcurrency at 1, or register the handler with AddMessageHandler.");
+        }
         _directHandlers.AddOrUpdate(typeof(TMessage), _ => new List<object> { handler }, (_, list) => { list.Add(handler); return list; });
     }
 
