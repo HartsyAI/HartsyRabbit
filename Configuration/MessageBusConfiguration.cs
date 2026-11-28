@@ -86,6 +86,20 @@ public class SiteSettings
     public bool ProcessBroadcastMessages { get; set; } = true;
 
     /// <summary>
+    /// If true, every message is dispatched in a fresh DI scope that is disposed after the message.
+    /// If false (default), all messages of a handler type share one scope for the life of the process.
+    /// Env: RABBITMQ_SCOPE_PER_MESSAGE.
+    /// </summary>
+    public bool ScopePerMessage { get; set; } = false;
+
+    /// <summary>
+    /// Consumer dispatch concurrency set on each consumer channel. 1 (default) is the RabbitMQ.Client
+    /// default: one message at a time per channel. Above 1, handlers run concurrently and ordering is lost.
+    /// Env: RABBITMQ_CONSUMER_DISPATCH_CONCURRENCY.
+    /// </summary>
+    public int ConsumerDispatchConcurrency { get; set; } = 1;
+
+    /// <summary>
     /// If true, skip queue/exchange setup and assume infrastructure already exists.
     /// Use this when connecting to an external RabbitMQ server managed by another service.
     /// </summary>
@@ -98,6 +112,11 @@ public class SiteSettings
         if (!validSiteNames.Contains(SiteName))
         {
             throw new InvalidOperationException($"Invalid site name '{SiteName}'. Must be one of: {string.Join(", ", validSiteNames)}");
+        }
+
+        if (ConsumerDispatchConcurrency < 1 || ConsumerDispatchConcurrency > 1000)
+        {
+            throw new InvalidOperationException($"ConsumerDispatchConcurrency must be between 1 and 1000, got {ConsumerDispatchConcurrency}.");
         }
     }
 }

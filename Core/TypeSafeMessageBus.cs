@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HartsyRabbit.Core;
 
@@ -329,8 +330,14 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
             return MessageConsumeResult.Ack;
         }
         _logger.Verbose($"[MSG-BUS] Processing message {messageId} of type {messageType}");
+        IServiceScope? messageScope = null;
         try
         {
+            if (_configuration.Site.ScopePerMessage)
+            {
+                messageScope = _registrations.CreateMessageScope();
+            }
+
             bool anyHandler = false;
 
             List<MessageHandlerRegistration> handlers = _registrations.GetHandlersForMessageType(messageType).ToList();
@@ -349,7 +356,9 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
                     throw new InvalidOperationException($"Failed to deserialize envelope for {messageType}");
                 }
 
-                object handlerObj = _registrations.CreateHandler(reg);
+                object handlerObj = messageScope != null
+                    ? _registrations.CreateHandler(reg, messageScope)
+                    : _registrations.CreateHandler(reg);
 
                 System.Reflection.MethodInfo? handleMethod = handlerObj.GetType().GetMethod("HandleAsync");
                 if (handleMethod == null)
@@ -477,6 +486,7 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
         }
         finally
         {
+            messageScope?.Dispose();
             sw.Stop();
         }
     }

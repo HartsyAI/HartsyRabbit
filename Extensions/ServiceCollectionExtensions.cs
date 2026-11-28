@@ -47,7 +47,9 @@ public static class ServiceCollectionExtensions
             {
                 SiteName = siteName,
                 MaxConcurrentHandlers = GetEnvInt("RABBITMQ_MAX_CONCURRENT_HANDLERS", 10),
-                ProcessBroadcastMessages = GetEnvBool("RABBITMQ_PROCESS_BROADCAST", true)
+                ProcessBroadcastMessages = GetEnvBool("RABBITMQ_PROCESS_BROADCAST", true),
+                ScopePerMessage = GetEnvBool("RABBITMQ_SCOPE_PER_MESSAGE", false),
+                ConsumerDispatchConcurrency = GetEnvInt("RABBITMQ_CONSUMER_DISPATCH_CONCURRENCY", 1)
             };
 
             QueueSettings queues = new()

@@ -238,7 +238,16 @@ public sealed class RabbitMQConnectionLifecycleManager : IRabbitMQConnectionLife
             return;
         }
 
-        IChannel channel = await _connection!.CreateChannelAsync(cancellationToken: cancellationToken);
+        // Default (1) creates the channel exactly as before. Above 1, handlers on this channel run concurrently.
+        int dispatchConcurrency = _configuration.Site.ConsumerDispatchConcurrency;
+        IChannel channel = dispatchConcurrency > 1
+            ? await _connection!.CreateChannelAsync(
+                new CreateChannelOptions(
+                    publisherConfirmationsEnabled: false,
+                    publisherConfirmationTrackingEnabled: false,
+                    consumerDispatchConcurrency: (ushort)dispatchConcurrency),
+                cancellationToken)
+            : await _connection!.CreateChannelAsync(cancellationToken: cancellationToken);
 
         await channel.BasicQosAsync(
             prefetchSize: 0,

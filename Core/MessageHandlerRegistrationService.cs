@@ -55,6 +55,28 @@ public class MessageHandlerRegistrationService
         return typedHandler;
     }
 
+    /// <summary>Opens a fresh DI scope for one message. The caller disposes it when that message is done.</summary>
+    public IServiceScope CreateMessageScope()
+    {
+        return _scopeFactory.CreateScope();
+    }
+
+    /// <summary>Resolves a handler inside the given per-message scope instead of the shared per-type scope.</summary>
+    public object CreateHandler(MessageHandlerRegistration registration, IServiceScope messageScope)
+    {
+        if (registration == null)
+        {
+            throw new ArgumentNullException(nameof(registration));
+        }
+
+        if (messageScope == null)
+        {
+            throw new ArgumentNullException(nameof(messageScope));
+        }
+
+        return messageScope.ServiceProvider.GetRequiredService(registration.HandlerType);
+    }
+
     public object CreateHandler(MessageHandlerRegistration registration)
     {
         if (registration == null)
