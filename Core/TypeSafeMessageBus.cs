@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HartsyRabbit.Core;
 
@@ -89,6 +90,11 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
     public void RegisterHandler<TMessage>(ITypeSafeMessageHandler<TMessage> handler) where TMessage : class
     {
         if (handler == null) throw new ArgumentNullException(nameof(handler));
+        // Direct handlers are one long-lived instance regardless of ScopePerMessage, and none are audited for concurrent dispatch.
+        if (_configuration.Site.ConsumerDispatchConcurrency > 1)
+        {
+            throw new InvalidOperationException("Directly registered handlers (RegisterHandler) are not audited for concurrent dispatch. Keep ConsumerDispatchConcurrency at 1, or register the handler with AddMessageHandler.");
+        }
         _directHandlers.AddOrUpdate(typeof(TMessage), _ => new List<object> { handler }, (_, list) => { list.Add(handler); return list; });
     }
 
@@ -329,8 +335,14 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
             return MessageConsumeResult.Ack;
         }
         _logger.Verbose($"[MSG-BUS] Processing message {messageId} of type {messageType}");
+        IServiceScope? messageScope = null;
         try
         {
+            if (_configuration.Site.ScopePerMessage)
+            {
+                messageScope = _registrations.CreateMessageScope();
+            }
+
             bool anyHandler = false;
 
             List<MessageHandlerRegistration> handlers = _registrations.GetHandlersForMessageType(messageType).ToList();
@@ -349,7 +361,9 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
                     throw new InvalidOperationException($"Failed to deserialize envelope for {messageType}");
                 }
 
-                object handlerObj = _registrations.CreateHandler(reg);
+                object handlerObj = messageScope != null
+                    ? _registrations.CreateHandler(reg, messageScope)
+                    : _registrations.CreateHandler(reg);
 
                 System.Reflection.MethodInfo? handleMethod = handlerObj.GetType().GetMethod("HandleAsync");
                 if (handleMethod == null)
@@ -477,6 +491,7 @@ public sealed class TypeSafeMessageBus : ITypeSafeMessageBus
         }
         finally
         {
+            messageScope?.Dispose();
             sw.Stop();
         }
     }
