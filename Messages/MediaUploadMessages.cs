@@ -37,8 +37,9 @@ public interface IMediaUploadMessage
 /// large model. This is what lets the site record "received, being processed" instead of going on calling it an upload in
 /// flight. It is a hint, not a guarantee: a site that never gets it still learns the outcome from the completion message or
 /// from storage's status endpoint.</remarks>
-public record MediaUploadReceivedMessage : IMediaUploadMessage
+public record MediaUploadReceivedMessage : IMediaUploadMessage, IScopedUpload
 {
+    public AdultUploadScope? AdultScope { get; init; }
     [JsonPropertyName("upload_id")]
     public required string UploadId { get; init; }
 
@@ -61,8 +62,9 @@ public record MediaUploadReceivedMessage : IMediaUploadMessage
 /// <summary>
 /// Sent when a media upload is initiated
 /// </summary>
-public record MediaUploadStartedMessage : IMediaUploadMessage
+public record MediaUploadStartedMessage : IMediaUploadMessage, IScopedUpload
 {
+    public AdultUploadScope? AdultScope { get; init; }
     [JsonPropertyName("upload_id")]
     public required string UploadId { get; init; }
 
@@ -117,8 +119,9 @@ public record MediaUploadStartedMessage : IMediaUploadMessage
 /// <summary>
 /// Sent to update progress during upload processing
 /// </summary>
-public record MediaUploadProgressMessage : IMediaUploadMessage
+public record MediaUploadProgressMessage : IMediaUploadMessage, IScopedUpload
 {
+    public AdultUploadScope? AdultScope { get; init; }
     [JsonPropertyName("upload_id")]
     public required string UploadId { get; init; }
 
@@ -178,8 +181,9 @@ public record MediaUploadProgressMessage : IMediaUploadMessage
 /// <summary>
 /// Sent when upload processing is complete (success or failure)
 /// </summary>
-public record MediaUploadCompletedMessage : IMediaUploadMessage
+public record MediaUploadCompletedMessage : IMediaUploadMessage, IScopedUpload
 {
+    public AdultUploadScope? AdultScope { get; init; }
     [JsonPropertyName("upload_id")]
     public required string UploadId { get; init; }
 

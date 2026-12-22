@@ -75,18 +75,24 @@ public sealed class HmacUploadTokenService : IUploadTokenService, IAcceptedUploa
         DateTime now = DateTime.UtcNow;
         DateTime exp = now.AddMinutes(_options.IssuerLifetimeMinutes);
 
+        AdultUploadScope? scope = claims.AdultScope;
+        if (scope is not null && (!scope.IsValid() || !claims.IsPrivate || claims.MediaType is not (MediaType.Image or MediaType.Model)))
+        {
+            throw new ArgumentException("Invalid adult upload scope.", nameof(claims));
+        }
+
         JwtSecurityToken jwt = new(
             issuer: _options.Issuer,
             audience: _options.Audience,
-            claims: new[]
-            {
+            claims: [
                 new Claim(JwtRegisteredClaimNames.Sub, claims.UserId),
                 new Claim(JwtRegisteredClaimNames.Jti, claims.Jti),
                 new Claim(ClaimUploadId, claims.UploadId),
                 new Claim(ClaimMediaType, claims.MediaType.ToString()),
                 new Claim(ClaimMaxBytes, claims.MaxBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 new Claim(ClaimIsPrivate, claims.IsPrivate ? "1" : "0"),
-            },
+                .. scope is null ? Array.Empty<Claim>() : new[] { new Claim("site", scope.Site), new Claim("rating", scope.Rating) }
+            ],
             notBefore: now,
             expires: exp,
             signingCredentials: _currentSigningCreds);
@@ -159,6 +165,16 @@ public sealed class HmacUploadTokenService : IUploadTokenService, IAcceptedUploa
                 return false;
             }
 
+            bool isPrivate = principal.FindFirst(ClaimIsPrivate)?.Value == "1";
+            string? site = principal.FindFirst("site")?.Value;
+            string? rating = principal.FindFirst("rating")?.Value;
+            AdultUploadScope? scope = site is null && rating is null ? null : new(site ?? "", rating ?? "");
+            if (scope is not null && (!scope.IsValid() || !isPrivate || mediaType is not (MediaType.Image or MediaType.Model)))
+            {
+                error = "Invalid adult upload scope";
+                return false;
+            }
+
             claims = new UploadTokenClaims
             {
                 UserId = userId,
@@ -166,7 +182,8 @@ public sealed class HmacUploadTokenService : IUploadTokenService, IAcceptedUploa
                 MediaType = mediaType,
                 MaxBytes = maxBytes,
                 // Absent reads as public, so tokens minted before this claim existed stay valid.
-                IsPrivate = principal.FindFirst(ClaimIsPrivate)?.Value == "1",
+                IsPrivate = isPrivate,
+                AdultScope = scope,
                 IssuedAt = jwt.ValidFrom,
                 ExpiresAt = jwt.ValidTo,
                 Jti = jti ?? string.Empty
