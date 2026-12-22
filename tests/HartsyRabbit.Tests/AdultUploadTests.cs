@@ -40,6 +40,8 @@ public sealed class AdultUploadTests
         MediaUploadReceivedMessage message = new() { UploadId = "id", UserId = "owner", MediaType = MediaType.Image, AdultScope = scope };
         Assert.Throws<ArgumentException>(() => GenericMessageEnvelope<MediaUploadReceivedMessage>.Create(message, "HartsyStorage"));
         GenericMessageEnvelope<MediaUploadReceivedMessage> envelope = GenericMessageEnvelope<MediaUploadReceivedMessage>.Create(message, "HartsyStorage", "Hawtsy");
+        Assert.Throws<ArgumentException>(() => (envelope with { TargetSites = "*" }).ValidateScope());
+        Assert.Throws<ArgumentException>(() => (envelope with { Rating = null }).ValidateScope());
         Assert.Equal(scope.Site, envelope.Site);
         Assert.Equal(scope.Rating, envelope.Rating);
     }

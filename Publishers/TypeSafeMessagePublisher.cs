@@ -41,6 +41,7 @@ public sealed class TypeSafeMessagePublisher : ITypeSafeMessagePublisher, IDispo
     {
         if (envelope == null) throw new ArgumentNullException(nameof(envelope));
 
+        envelope.ValidateScope();
         await _publishLock.WaitAsync(cancellationToken);
         try
         {

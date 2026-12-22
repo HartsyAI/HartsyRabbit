@@ -17,11 +17,7 @@ public record GenericMessageEnvelope<TMessage> where TMessage : class
     public static GenericMessageEnvelope<TMessage> Create(TMessage payload, string sourceSite, string targetSites = "*", string? correlationId = null)
     {
         Messages.AdultUploadScope? scope = (payload as Messages.IScopedUpload)?.AdultScope;
-        if (scope is not null && (!scope.IsValid() || targetSites is not (Configuration.CrossSiteQueueTopology.HAWTSY or Configuration.CrossSiteQueueTopology.HARTSY)))
-        {
-            throw new ArgumentException("A scoped upload needs a valid scope and an explicit destination.", nameof(payload));
-        }
-        return new GenericMessageEnvelope<TMessage>
+        GenericMessageEnvelope<TMessage> envelope = new()
         {
             Payload = payload,
             Site = scope?.Site,
@@ -30,6 +26,18 @@ public record GenericMessageEnvelope<TMessage> where TMessage : class
             TargetSites = targetSites,
             CorrelationId = correlationId
         };
+        envelope.ValidateScope();
+        return envelope;
+    }
+
+    internal void ValidateScope()
+    {
+        Messages.AdultUploadScope? scope = (Payload as Messages.IScopedUpload)?.AdultScope;
+        if (Site != scope?.Site || Rating != scope?.Rating || scope is not null &&
+            (!scope.IsValid() || MessageType != typeof(TMessage).Name || TargetSites is not (Configuration.CrossSiteQueueTopology.HAWTSY or Configuration.CrossSiteQueueTopology.HARTSY)))
+        {
+            throw new ArgumentException("A scoped upload needs a matching scope and an explicit destination.");
+        }
     }
 
     public bool IsTargetedAt(string siteName)
@@ -49,13 +57,5 @@ public record GenericMessageEnvelope<TMessage> where TMessage : class
     }
 
     public GenericMessageEnvelope<TResponse> CreateResponse<TResponse>(TResponse responsePayload, string respondingSite) where TResponse : class
-    {
-        return new GenericMessageEnvelope<TResponse>
-        {
-            Payload = responsePayload,
-            SourceSite = respondingSite,
-            TargetSites = SourceSite,
-            CorrelationId = MessageId
-        };
-    }
+        => GenericMessageEnvelope<TResponse>.Create(responsePayload, respondingSite, SourceSite, MessageId);
 }
