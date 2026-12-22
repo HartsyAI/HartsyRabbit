@@ -96,6 +96,13 @@ public sealed class TypeSafeMessagePublisher : ITypeSafeMessagePublisher, IDispo
         if (envelope == null) throw new ArgumentNullException(nameof(envelope));
         if (string.IsNullOrWhiteSpace(queueName)) throw new ArgumentException("Queue name cannot be empty", nameof(queueName));
 
+        envelope.ValidateScope();
+        // The default exchange uses the queue name directly, bypassing DetermineRouting.
+        if (envelope.Site is not null && queueName != CrossSiteQueueTopology.GetInboxQueueForSite(envelope.TargetSites))
+        {
+            throw new ArgumentException("A scoped upload can only go to the declared site's inbox.", nameof(queueName));
+        }
+
         await _publishLock.WaitAsync(cancellationToken);
         try
         {

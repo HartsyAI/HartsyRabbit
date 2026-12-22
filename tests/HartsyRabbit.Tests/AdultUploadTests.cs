@@ -1,4 +1,6 @@
+using HartsyRabbit.Configuration;
 using HartsyRabbit.Core;
+using HartsyRabbit.Publishers;
 using HartsyRabbit.Messages;
 using HartsyRabbit.Security;
 using Microsoft.Extensions.Options;
@@ -28,6 +30,24 @@ public sealed class AdultUploadTests
         Assert.Equal(scope, create!.AdultScope);
         Assert.Equal(scope, complete!.AdultScope);
         Assert.Equal(isPrivate, complete.IsPrivate);
+    }
+
+    [Fact]
+    public async Task DirectPublishValidatesScopeAndActualQueueBeforeOpeningTheChannel()
+    {
+        using TypeSafeMessagePublisher publisher = new(Options.Create(new MessageBusConfiguration()), new CapturingConnectionManager(), new SilentLogger());
+        MediaUploadReceivedMessage message = new() { UploadId = "id", UserId = "owner", MediaType = MediaType.Image, AdultScope = new("hawtsy", "explicit") };
+        GenericMessageEnvelope<MediaUploadReceivedMessage> envelope = GenericMessageEnvelope<MediaUploadReceivedMessage>.Create(message, "HartsyStorage", "Hawtsy");
+        const string inbox = CrossSiteQueueTopology.HAWTSY_INBOX_QUEUE;
+        await Assert.ThrowsAsync<ArgumentException>(() => publisher.PublishDirectAsync(envelope with { Rating = null }, inbox));
+        await Assert.ThrowsAsync<ArgumentException>(() => publisher.PublishDirectAsync(envelope with { TargetSites = "*" }, inbox));
+        await Assert.ThrowsAsync<ArgumentException>(() => publisher.PublishDirectAsync(envelope, CrossSiteQueueTopology.HARTSY_INBOX_QUEUE));
+        await Assert.ThrowsAsync<ArgumentException>(() => publisher.PublishDirectAsync(envelope, CrossSiteQueueTopology.HAWTSY_BROADCAST_QUEUE));
+
+        // The fake throws only when the publisher asks for a channel.
+        await Assert.ThrowsAsync<NotSupportedException>(() => publisher.PublishDirectAsync(envelope, inbox));
+        GenericMessageEnvelope<MediaUploadReceivedMessage> ordinary = GenericMessageEnvelope<MediaUploadReceivedMessage>.Create(message with { AdultScope = null }, "HartsyStorage");
+        await Assert.ThrowsAsync<NotSupportedException>(() => publisher.PublishDirectAsync(ordinary, "custom"));
     }
 
     [Fact]
