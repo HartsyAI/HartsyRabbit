@@ -25,6 +25,9 @@ public sealed class UploadTokenClaims
     /// would get its private image written to a CDN-servable key.</summary>
     public bool IsPrivate { get; init; }
 
+    /// <summary>Present only for a scoped Hawtsy upload. Old and ordinary Hartsy tokens omit it.</summary>
+    public AdultUploadScope? AdultScope { get; init; }
+
     /// <summary>Token issue time (JWT `iat`).</summary>
     public DateTimeOffset IssuedAt { get; init; }
 
